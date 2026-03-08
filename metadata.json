@@ -1,0 +1,5 @@
+{
+  "name": "High-Trust Document Editor",
+  "description": "A secure, local-first document editor with mock biometric face-scan verification for internal company use.",
+  "requestFramePermissions": ["camera"]
+}
