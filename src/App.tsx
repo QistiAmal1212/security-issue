@@ -5,16 +5,13 @@ import {
   Trash2, 
   Plus, 
   Lock, 
-  Settings, 
-  UserCheck, 
-  Camera, 
-  Bold, 
+  UserCheck,
+  Bold,
   Italic, 
   Type, 
   Palette,
   ChevronLeft,
   Menu,
-  X,
   ShieldCheck,
   EyeOff
 } from 'lucide-react';
@@ -38,7 +35,8 @@ export default function App() {
   const [currentDoc, setCurrentDoc] = useState<Document | null>(null);
   const [isScanning, setIsScanning] = useState(false);
   const [isLocked, setIsLocked] = useState(false);
-  const [activeTab, setActiveTab] = useState<'editor' | 'wfh' | 'settings'>('editor');
+  const [isPersonGone, setIsPersonGone] = useState(false);
+  const [activeTab, setActiveTab] = useState<'editor' | 'wfh'>('editor');
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [scanType, setScanType] = useState<'save' | 'open' | null>(null);
   const [pendingDocId, setPendingDocId] = useState<string | null>(null);
@@ -78,27 +76,34 @@ export default function App() {
     let stream: MediaStream | null = null;
 
     const startMonitoring = async () => {
-      if (currentDoc && !isLocked && modelsLoaded) {
+      if ((currentDoc || activeTab === 'wfh') && !isLocked) {
         try {
           stream = await navigator.mediaDevices.getUserMedia({ video: true });
           if (backgroundVideoRef.current) {
             backgroundVideoRef.current.srcObject = stream;
           }
 
-          interval = setInterval(async () => {
-            if (backgroundVideoRef.current && modelsLoaded) {
-              const detections = await faceapi.detectAllFaces(
-                backgroundVideoRef.current,
-                new faceapi.TinyFaceDetectorOptions()
-              );
-              
-              if (detections.length > 1) {
-                setIsShoulderSurfingDetected(true);
-              } else {
-                setIsShoulderSurfingDetected(false);
+          if (modelsLoaded) {
+            interval = setInterval(async () => {
+              if (backgroundVideoRef.current) {
+                const detections = await faceapi.detectAllFaces(
+                  backgroundVideoRef.current,
+                  new faceapi.TinyFaceDetectorOptions()
+                );
+
+                if (detections.length > 1) {
+                  setIsShoulderSurfingDetected(true);
+                  setIsPersonGone(false);
+                } else if (detections.length === 0) {
+                  setIsShoulderSurfingDetected(false);
+                  setIsPersonGone(true);
+                } else {
+                  setIsShoulderSurfingDetected(false);
+                  setIsPersonGone(false);
+                }
               }
-            }
-          }, 2000); // Check every 2 seconds
+            }, 2000);
+          }
         } catch (err) {
           console.error("Shoulder surfing monitoring failed", err);
         }
@@ -119,7 +124,7 @@ export default function App() {
         stream.getTracks().forEach(track => track.stop());
       }
     };
-  }, [currentDoc, isLocked, modelsLoaded]);
+  }, [currentDoc, activeTab, isLocked, modelsLoaded]);
 
   // Load documents from localStorage
   useEffect(() => {
@@ -410,23 +415,17 @@ export default function App() {
               </button>
             )}
             <nav className="flex items-center gap-1">
-              <button 
+              <button
                 onClick={() => setActiveTab('editor')}
                 className={`px-4 py-2 rounded-md text-sm font-medium transition-colors ${activeTab === 'editor' ? 'bg-zinc-100 text-zinc-900' : 'text-zinc-500 hover:text-zinc-800'}`}
               >
                 Internal Editor
               </button>
-              <button 
+              <button
                 onClick={() => setActiveTab('wfh')}
-                className={`px-4 py-2 rounded-md text-sm font-medium flex items-center gap-2 transition-colors ${activeTab === 'wfh' ? 'bg-zinc-100 text-zinc-900' : 'text-zinc-400 cursor-not-allowed'}`}
+                className={`px-4 py-2 rounded-md text-sm font-medium flex items-center gap-2 transition-colors ${activeTab === 'wfh' ? 'bg-zinc-100 text-zinc-900' : 'text-zinc-500 hover:text-zinc-800'}`}
               >
                 WFH Access <Lock size={14} />
-              </button>
-              <button 
-                onClick={() => setActiveTab('settings')}
-                className={`px-4 py-2 rounded-md text-sm font-medium transition-colors ${activeTab === 'settings' ? 'bg-zinc-100 text-zinc-900' : 'text-zinc-500 hover:text-zinc-800'}`}
-              >
-                Settings
               </button>
             </nav>
           </div>
@@ -441,16 +440,38 @@ export default function App() {
                 Secure Save
               </button>
             )}
-            <button className="p-2 text-zinc-400 hover:text-zinc-600">
-              <Settings size={20} />
-            </button>
           </div>
         </header>
 
         {/* Editor Area */}
         <div className="flex-1 overflow-hidden flex flex-col">
-          {activeTab === 'editor' ? (
-            currentDoc ? (
+          {activeTab === 'wfh' ? (
+            <div className="flex-1 flex flex-col items-center justify-center bg-zinc-950 p-12">
+              <div className="w-full max-w-2xl flex flex-col items-center gap-4">
+                <div className={`w-full rounded-2xl overflow-hidden border-2 ${isShoulderSurfingDetected ? 'border-rose-500 shadow-[0_0_40px_rgba(239,68,68,0.4)]' : 'border-emerald-500/60 shadow-[0_0_40px_rgba(16,185,129,0.15)]'} aspect-video relative transition-all`}>
+                  <video
+                    ref={backgroundVideoRef}
+                    autoPlay
+                    muted
+                    playsInline
+                    className="w-full h-full object-cover scale-x-[-1]"
+                  />
+                  <div className="absolute inset-0 bg-linear-to-t from-black/60 to-transparent pointer-events-none" />
+                  <div className="absolute bottom-4 left-4 flex items-center gap-2">
+                    <div className={`w-2 h-2 rounded-full animate-pulse ${isShoulderSurfingDetected ? 'bg-rose-500' : 'bg-emerald-500'}`} />
+                    <span className="text-xs font-bold text-white uppercase tracking-widest">Privacy Monitor — Live</span>
+                  </div>
+                </div>
+                <p className="text-zinc-500 text-sm">
+                  {isShoulderSurfingDetected
+                    ? 'Multiple faces detected — content locked'
+                    : isPersonGone
+                    ? 'No user detected'
+                    : 'Monitoring active'}
+                </p>
+              </div>
+            </div>
+          ) : currentDoc ? (
               <div className="flex-1 flex flex-col bg-zinc-100/50 p-8 overflow-y-auto">
                 <div className="max-w-4xl w-full mx-auto flex flex-col gap-6">
                   {/* Title Input */}
@@ -532,25 +553,6 @@ export default function App() {
                       </div>
                     )}
 
-                    {/* Floating Security Monitor */}
-                    {!isLocked && (
-                      <div className="absolute bottom-6 right-6 w-48 group/monitor">
-                        <div className="bg-zinc-900 rounded-2xl overflow-hidden border-2 border-emerald-500/50 shadow-2xl aspect-video relative">
-                          <video 
-                            ref={backgroundVideoRef} 
-                            autoPlay 
-                            muted 
-                            playsInline 
-                            className="w-full h-full object-cover scale-x-[-1]" 
-                          />
-                          <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent pointer-events-none" />
-                          <div className="absolute bottom-2 left-2 flex items-center gap-1.5">
-                            <div className="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-pulse" />
-                            <span className="text-[10px] font-bold text-white uppercase tracking-widest">Privacy Monitor</span>
-                          </div>
-                        </div>
-                      </div>
-                    )}
                   </div>
                 </div>
               </div>
@@ -574,86 +576,48 @@ export default function App() {
                 </div>
               </div>
             )
-          ) : activeTab === 'wfh' ? (
-            <div className="flex-1 flex flex-col items-center justify-center bg-zinc-50 p-12">
-               <div className="max-w-md text-center space-y-6">
-                <div className="relative inline-block">
-                  <div className="w-32 h-32 bg-zinc-200 rounded-full flex items-center justify-center text-zinc-400">
-                    <Lock size={64} />
-                  </div>
-                  <div className="absolute -bottom-2 -right-2 bg-rose-500 text-white p-2 rounded-full border-4 border-zinc-50">
-                    <X size={20} />
-                  </div>
-                </div>
-                <div>
-                  <h2 className="text-3xl font-bold text-zinc-800 mb-3">WFH Access Restricted</h2>
-                  <p className="text-zinc-500 leading-relaxed">
-                    Remote access is currently disabled for your security profile. High-Trust documents can only be edited from authorized internal network nodes.
-                  </p>
-                </div>
-                <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl text-amber-800 text-sm font-medium">
-                  Contact your IT Security Administrator to request a temporary bypass token.
-                </div>
-              </div>
-            </div>
-          ) : (
-            <div className="flex-1 flex flex-col items-center justify-center bg-zinc-50 p-12">
-               <div className="max-w-2xl w-full bg-white border border-zinc-200 rounded-2xl shadow-sm p-8">
-                <h2 className="text-2xl font-bold text-zinc-800 mb-8 flex items-center gap-3">
-                  <Settings className="text-zinc-400" />
-                  System Settings
-                </h2>
-                
-                <div className="space-y-8">
-                  <section>
-                    <h3 className="text-sm font-bold text-zinc-400 uppercase tracking-widest mb-4">Biometrics</h3>
-                    <div className="flex items-center justify-between p-4 bg-zinc-50 rounded-xl border border-zinc-100">
-                      <div>
-                        <p className="font-bold text-zinc-700">Face-ID Verification</p>
-                        <p className="text-sm text-zinc-500">Require face scan on every document open</p>
-                      </div>
-                      <div className="w-12 h-6 bg-emerald-500 rounded-full relative">
-                        <div className="absolute right-1 top-1 w-4 h-4 bg-white rounded-full shadow-sm" />
-                      </div>
-                    </div>
-                  </section>
-
-                  <section>
-                    <h3 className="text-sm font-bold text-zinc-400 uppercase tracking-widest mb-4">Storage</h3>
-                    <div className="flex items-center justify-between p-4 bg-zinc-50 rounded-xl border border-zinc-100">
-                      <div>
-                        <p className="font-bold text-zinc-700">Local Persistence</p>
-                        <p className="text-sm text-zinc-500">Documents are stored in browser localStorage</p>
-                      </div>
-                      <button 
-                        onClick={() => {
-                          if(confirm("Clear all local data? This cannot be undone.")) {
-                            localStorage.removeItem('trust_docs');
-                            setDocuments([]);
-                            setCurrentDoc(null);
-                          }
-                        }}
-                        className="text-rose-600 font-bold text-sm hover:underline"
-                      >
-                        Clear Storage
-                      </button>
-                    </div>
-                  </section>
-
-                  <section>
-                    <h3 className="text-sm font-bold text-zinc-400 uppercase tracking-widest mb-4">About</h3>
-                    <p className="text-zinc-500 text-sm leading-relaxed">
-                      High-Trust Editor v1.0.0-prototype. Designed for maximum data sovereignty and internal compliance.
-                    </p>
-                  </section>
-                </div>
-              </div>
-            </div>
-          )}
+          }
         </div>
 
-        {/* Hidden Video for Background Monitoring (Now moved to Editor UI) */}
-        {!currentDoc && <video ref={backgroundVideoRef} autoPlay muted playsInline className="hidden" />}
+        {/* Hidden Video for Background Monitoring when no doc is open */}
+        {!currentDoc && activeTab === 'editor' && <video ref={backgroundVideoRef} autoPlay muted playsInline className="hidden" />}
+
+        {/* Floating Privacy Monitor — fixed top-right, only on editor tab */}
+        {currentDoc && !isLocked && activeTab !== 'wfh' && (
+          <div className="fixed top-20 right-6 w-52 z-30 pointer-events-none">
+            <div className={`bg-zinc-900 rounded-2xl overflow-hidden border-2 ${isShoulderSurfingDetected ? 'border-rose-500 shadow-[0_0_20px_rgba(239,68,68,0.5)]' : 'border-emerald-500/60 shadow-2xl'} aspect-video relative transition-all`}>
+              <video
+                ref={backgroundVideoRef}
+                autoPlay
+                muted
+                playsInline
+                className="w-full h-full object-cover scale-x-[-1]"
+              />
+              <div className="absolute inset-0 bg-linear-to-t from-black/60 to-transparent" />
+              <div className="absolute bottom-2 left-2 flex items-center gap-1.5">
+                <div className={`w-1.5 h-1.5 rounded-full animate-pulse ${isShoulderSurfingDetected ? 'bg-rose-500' : 'bg-emerald-500'}`} />
+                <span className="text-[10px] font-bold text-white uppercase tracking-widest">Privacy Monitor</span>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Person Gone Popup */}
+        <AnimatePresence>
+          {isPersonGone && (
+            <motion.div
+              initial={{ opacity: 0, y: -20 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -20 }}
+              className="fixed top-20 left-1/2 -translate-x-1/2 z-40"
+            >
+              <div className="bg-amber-500 text-white px-6 py-3 rounded-full font-bold shadow-2xl flex items-center gap-3">
+                <EyeOff size={18} />
+                No user detected — are you still there?
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {/* Face Scan Overlay */}
         <AnimatePresence>
